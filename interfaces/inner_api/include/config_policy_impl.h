@@ -37,13 +37,16 @@ extern "C" {
 #define DEFAULT_LAYER ROOT_PREFIX "/system:" ROOT_PREFIX "/chipset:" ROOT_PREFIX "/sys_prod:" ROOT_PREFIX "/chip_prod"
 
 #ifdef __LITEOS_M__
-#define MINI_CONFIG_POLICY_BUF_SIZE 512
+#define MINI_CONFIG_POLICY_BUF_SIZE  512
+#define MINI_FOLLOWX_RULE_BUF_SIZE   MINI_CONFIG_POLICY_BUF_SIZE
 // for mini system, if exceed max size will not set
 void SetMiniConfigPolicy(const char *policy);
+void SetMiniFollowXRule(const char *rule);
 // Note: keep this a normal declaration. __WEAK belongs to the definition in
 // config_policy_utils.c only; putting it on the declaration would make every
 // definition seen after this header weak and silently break strong overrides.
-void TrigSetMiniConfigPolicy();
+void TrigSetMiniConfigPolicy(void);
+void TrigSetMiniFollowXRule(void);
 #endif
 
 #ifdef __cplusplus
