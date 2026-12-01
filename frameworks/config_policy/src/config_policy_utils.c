@@ -62,6 +62,11 @@ typedef struct {
 #ifdef __LITEOS_M__
 // The data will be used always, so prealloc to avoid memory fragment
 static char gConfigPolicy[MINI_CONFIG_POLICY_BUF_SIZE] = {0};
+static char gFollowXRule[MINI_FOLLOWX_RULE_BUF_SIZE] = {0};
+// guard against re-entry: TrigSetMiniFollowXRule calls GetCfgFiles, which in turn
+// resolves the follow-x rule and would trigger this initialization again.
+static bool gFollowXRuleTriggered = false;
+
 void SetMiniConfigPolicy(const char *policy)
 {
     if (policy == NULL) {
@@ -75,7 +80,25 @@ void SetMiniConfigPolicy(const char *policy)
     }
 }
 
-__WEAK void TrigSetMiniConfigPolicy()
+__WEAK void TrigSetMiniConfigPolicy(void)
+{
+    return;
+}
+
+void SetMiniFollowXRule(const char *rule)
+{
+    if (rule == NULL) {
+        return;
+    }
+    if (gFollowXRule[0] != 0 || gFollowXRuleTriggered) {
+        return; // now only set once
+    }
+    if (strcpy_s(gFollowXRule, sizeof(gFollowXRule), rule) != 0) {
+        gFollowXRule[0] = 0;
+    }
+}
+
+__WEAK void TrigSetMiniFollowXRule(void)
 {
     return;
 }
@@ -220,6 +243,67 @@ static void FreeSplitedStr(SplitedStr *p)
 }
 
 #ifdef SUPPORT_INIT_PARAM
+// get follow x rule string, from mini cache or param variant.
+static char *GetFollowXRuleStr(void)
+{
+    char *followRule = NULL;
+#ifdef __LITEOS_M__
+    if (gFollowXRule[0] == '\0' && !gFollowXRuleTriggered) {
+        gFollowXRuleTriggered = true;
+        TrigSetMiniFollowXRule();
+    }
+    followRule = (gFollowXRule[0] != '\0') ? strdup(gFollowXRule) : NULL;
+#else
+    followRule = CustGetSystemParam(CUST_FOLLOW_X_RULES);
+#endif
+    return followRule;
+}
+
+static char *BuildFollowXSearch(const char *relPath)
+{
+    if (relPath == NULL) {
+        return NULL;
+    }
+    size_t bufSize = strlen(relPath) + sizeof(":,") + 1;
+    bufSize = Min(bufSize, MAX_PATH_LEN);
+    char *search = (char *)calloc(bufSize, sizeof(char));
+    if (search == NULL || sprintf_s(search, bufSize, ":%s,", relPath) == -1) {
+        FreeIf(search);
+        return NULL;
+    }
+    return search;
+}
+
+// item points to "relPath,mode[,extra][:]", returns extra path when mode is user defined.
+static char *ParseFollowXItem(char *item, int *mode)
+{
+    if (item == NULL || mode == NULL) {
+        return NULL;
+    }
+    char *endItem = strchr(item, SEP_FOR_X_RULE);
+    char *nextItem = (endItem != NULL) ? endItem + 1 : NULL;
+    while (endItem && *nextItem == '-') {
+        endItem = strchr(nextItem, SEP_FOR_X_RULE);
+        nextItem = (endItem != NULL) ? endItem + 1 : NULL;
+    }
+    if (endItem) {
+        *endItem = '\0';
+    }
+    char *modeStr = strchr(item, SEP_FOR_X_PARAM);
+    if (modeStr) {
+        modeStr++;
+        *mode = atoi(modeStr);
+    }
+    char *addPath = NULL;
+    if (*mode == FOLLOWX_MODE_USER_DEFINED && modeStr) {
+        addPath = strchr(modeStr, SEP_FOR_X_PARAM);
+        if (addPath) {
+            addPath++; // skip ',' get extra info
+        }
+    }
+    return addPath;
+}
+
 // get follow x rule from param variant
 // *mode: read from contains param variant, mode is output param.
 // return: extra path rule.
@@ -227,16 +311,15 @@ static void FreeSplitedStr(SplitedStr *p)
 // example: ":etc/xml/config.xml,10:etc/xml/config1.xml,100,etc/carrier/${key:-value}"
 static char *GetFollowXRule(const char *relPath, int *mode)
 {
-    char *followRule = CustGetSystemParam(CUST_FOLLOW_X_RULES);
+    if (relPath == NULL || mode == NULL) {
+        return NULL;
+    }
+    char *followRule = GetFollowXRuleStr();
     if (followRule == NULL) {
         return NULL;
     }
-
-    size_t bufSize = strlen(relPath) + sizeof(":,") + 1;
-    bufSize = Min(bufSize, MAX_PATH_LEN);
-    char *search = (char *)calloc(bufSize, sizeof(char));
-    if (search == NULL || sprintf_s(search, bufSize, ":%s,", relPath) == -1) {
-        FreeIf(search);
+    char *search = BuildFollowXSearch(relPath);
+    if (search == NULL) {
         FreeIf(followRule);
         return NULL;
     }
@@ -244,27 +327,7 @@ static char *GetFollowXRule(const char *relPath, int *mode)
     char *addPath = NULL;
     char *item = strstr(followRule, search);
     if (item) {
-        item++; // skip delim ':', goto ":relPath,mode[,extra][:]"
-        char *endItem = strchr(item, SEP_FOR_X_RULE);
-        char *nextItem = endItem + 1;
-        while (endItem && *nextItem == '-') {
-            endItem = strchr(nextItem, SEP_FOR_X_RULE);
-            nextItem = endItem + 1;
-        }
-        if (endItem) {
-            *endItem = '\0';
-        }
-        char *modeStr = strchr(item, SEP_FOR_X_PARAM);
-        if (modeStr) {
-            modeStr++;
-            *mode = atoi(modeStr);
-        }
-        if (*mode == FOLLOWX_MODE_USER_DEFINED && modeStr) {
-            addPath = strchr(modeStr, SEP_FOR_X_PARAM);
-            if (addPath) {
-                addPath++; // skip ',' get extra info
-            }
-        }
+        addPath = ParseFollowXItem(item + 1, mode);
     }
 
     char *result = (addPath && *addPath) ? strdup(addPath) : NULL;
