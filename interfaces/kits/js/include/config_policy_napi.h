@@ -26,9 +26,10 @@ namespace OHOS {
 namespace Customization {
 namespace ConfigPolicy {
 struct ConfigAsyncContext {
+    napi_env env_ = nullptr;
     napi_async_work work_;
     napi_deferred deferred_;
-    napi_ref callbackRef_;
+    napi_ref callbackRef_ = nullptr;
     typedef napi_value (*CreateNapiValue)(napi_env env, ConfigAsyncContext &context);
     CreateNapiValue createValueFunc_;
 
@@ -37,6 +38,17 @@ struct ConfigAsyncContext {
     std::string extra_;
     std::string pathValue_;
     std::vector<std::string> paths_;
+
+    ConfigAsyncContext() = default;
+    ConfigAsyncContext(const ConfigAsyncContext &) = delete;
+    ConfigAsyncContext &operator=(const ConfigAsyncContext &) = delete;
+    ~ConfigAsyncContext()
+    {
+        if (env_ != nullptr && callbackRef_ != nullptr) {
+            napi_delete_reference(env_, callbackRef_);
+            callbackRef_ = nullptr;
+        }
+    }
 };
 
 class ConfigPolicyNapi {
