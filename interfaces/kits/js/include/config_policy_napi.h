@@ -42,13 +42,7 @@ struct ConfigAsyncContext {
     ConfigAsyncContext() = default;
     ConfigAsyncContext(const ConfigAsyncContext &) = delete;
     ConfigAsyncContext &operator=(const ConfigAsyncContext &) = delete;
-    ~ConfigAsyncContext()
-    {
-        if (env_ != nullptr && callbackRef_ != nullptr) {
-            napi_delete_reference(env_, callbackRef_);
-            callbackRef_ = nullptr;
-        }
-    }
+    ~ConfigAsyncContext();
 };
 
 class ConfigPolicyNapi {

@@ -45,6 +45,17 @@ static constexpr int32_t NAPI_RETURN_ONE = 1;
 // Param Error Code
 static constexpr int32_t PARAM_ERROR = 401;
 
+ConfigAsyncContext::~ConfigAsyncContext()
+{
+    if (env_ != nullptr && callbackRef_ != nullptr) {
+        napi_status status = napi_delete_reference(env_, callbackRef_);
+        if (status != napi_ok) {
+            HILOG_ERROR(LOG_CORE, "napi_delete_reference failed, status: %{public}d", static_cast<int32_t>(status));
+        }
+        callbackRef_ = nullptr;
+    }
+}
+
 napi_value ConfigPolicyNapi::Init(napi_env env, napi_value exports)
 {
     napi_value nFollowXMode = nullptr;
@@ -151,6 +162,7 @@ napi_value ConfigPolicyNapi::GetOneCfgFileOrAllCfgFiles(napi_env env, napi_callb
     }
 
     auto asyncContext = std::make_unique<ConfigAsyncContext>();
+    asyncContext->env_ = env;
     asyncContext->followMode_ = FOLLOWX_MODE_DEFAULT;
     bool hasExtra = false;
     if (ParseRelPath(env, asyncContext->relPath_, argv[ARR_INDEX_ZERO]) == nullptr) {
@@ -215,6 +227,7 @@ napi_value ConfigPolicyNapi::NAPIGetCfgDirList(napi_env env, napi_callback_info 
     napi_get_cb_info(env, info, &argc, argv, &thisVar, &data);
 
     auto asyncContext = std::make_unique<ConfigAsyncContext>();
+    asyncContext->env_ = env;
     if (argc == ARGS_SIZE_ONE) {
         bool matchFlag = MatchValueType(env, argv[ARR_INDEX_ZERO], napi_function);
         if (!matchFlag) {
@@ -457,7 +470,6 @@ void ConfigPolicyNapi::NativeCallbackComplete(napi_env env, napi_status status, 
         napi_value userRet = nullptr;
         napi_get_reference_value(env, asyncContext->callbackRef_, &callback);
         napi_call_function(env, nullptr, callback, sizeof(result) / sizeof(napi_value), result, &userRet);
-        napi_delete_reference(env, asyncContext->callbackRef_);
     }
     napi_delete_async_work(env, asyncContext->work_);
     delete asyncContext;
