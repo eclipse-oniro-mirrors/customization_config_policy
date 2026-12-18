@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -149,6 +149,57 @@ napi_value ConfigPolicyNapi::GetOneCfgFileOrAllCfgFilesSync(napi_env env, napi_c
     return func(env, asyncContext);
 }
 
+napi_value ConfigPolicyNapi::ParseCfgFileParams(napi_env env, size_t argc, napi_value *argv,
+    ConfigAsyncContext &asyncContext)
+{
+    if (argc < ARGS_SIZE_ONE) {
+        return ThrowNapiError(env, PARAM_ERROR, "Parameter error. The number of parameters is incorrect.");
+    }
+    asyncContext.followMode_ = FOLLOWX_MODE_DEFAULT;
+    bool hasExtra = false;
+    if (ParseRelPath(env, asyncContext.relPath_, argv[ARR_INDEX_ZERO]) == nullptr) {
+        return nullptr;
+    }
+    if (argc == ARGS_SIZE_TWO) {
+        if (MatchValueType(env, argv[ARR_INDEX_ONE], napi_function)) {
+            napi_create_reference(env, argv[ARR_INDEX_ONE], NAPI_RETURN_ONE, &asyncContext.callbackRef_);
+        } else {
+            if (ParseFollowMode(env, asyncContext.followMode_, argv[ARR_INDEX_ONE], hasExtra) == nullptr) {
+                return nullptr;
+            }
+        }
+    }
+
+    if (argc == ARGS_SIZE_THREE) {
+        if (MatchValueType(env, argv[ARR_INDEX_TWO], napi_function)) {
+            napi_create_reference(env, argv[ARR_INDEX_TWO], NAPI_RETURN_ONE, &asyncContext.callbackRef_);
+        } else {
+            if (ParseExtra(env, asyncContext.extra_, argv[ARR_INDEX_TWO]) == nullptr) {
+                return nullptr;
+            }
+            hasExtra = true;
+        }
+        if (ParseFollowMode(env, asyncContext.followMode_, argv[ARR_INDEX_ONE], hasExtra) == nullptr) {
+            return nullptr;
+        }
+    }
+
+    if (argc == ARGS_SIZE_FOUR) {
+        hasExtra = true;
+        if (ParseFollowMode(env, asyncContext.followMode_, argv[ARR_INDEX_ONE], hasExtra) == nullptr ||
+            ParseExtra(env, asyncContext.extra_, argv[ARR_INDEX_TWO]) == nullptr) {
+            return nullptr;
+        }
+        if (!MatchValueType(env, argv[ARR_INDEX_THREE], napi_function)) {
+            return ThrowNapiError(env, PARAM_ERROR, "Parameter error. The type of callback must be AsyncCallback.");
+        }
+        napi_create_reference(env, argv[ARR_INDEX_THREE], NAPI_RETURN_ONE, &asyncContext.callbackRef_);
+    }
+    napi_value result = nullptr;
+    NAPI_CALL(env, napi_create_int32(env, NAPI_RETURN_ONE, &result));
+    return result;
+}
+
 napi_value ConfigPolicyNapi::GetOneCfgFileOrAllCfgFiles(napi_env env, napi_callback_info info,
     const std::string &workName, napi_async_execute_callback execute)
 {
@@ -157,51 +208,11 @@ napi_value ConfigPolicyNapi::GetOneCfgFileOrAllCfgFiles(napi_env env, napi_callb
     napi_value thisVar = nullptr;
     void *data = nullptr;
     napi_get_cb_info(env, info, &argc, argv, &thisVar, &data);
-    if (argc < ARGS_SIZE_ONE) {
-        return ThrowNapiError(env, PARAM_ERROR, "Parameter error. The number of parameters is incorrect.");
-    }
 
     auto asyncContext = std::make_unique<ConfigAsyncContext>();
     asyncContext->env_ = env;
-    asyncContext->followMode_ = FOLLOWX_MODE_DEFAULT;
-    bool hasExtra = false;
-    if (ParseRelPath(env, asyncContext->relPath_, argv[ARR_INDEX_ZERO]) == nullptr) {
+    if (ParseCfgFileParams(env, argc, argv, *asyncContext) == nullptr) {
         return nullptr;
-    }
-    if (argc == ARGS_SIZE_TWO) {
-        if (MatchValueType(env, argv[ARR_INDEX_ONE], napi_function)) {
-            napi_create_reference(env, argv[ARR_INDEX_ONE], NAPI_RETURN_ONE, &asyncContext->callbackRef_);
-        } else {
-            if (ParseFollowMode(env, asyncContext->followMode_, argv[ARR_INDEX_ONE], hasExtra) == nullptr) {
-                return nullptr;
-            }
-        }
-    }
-
-    if (argc == ARGS_SIZE_THREE) {
-        if (MatchValueType(env, argv[ARR_INDEX_TWO], napi_function)) {
-            napi_create_reference(env, argv[ARR_INDEX_TWO], NAPI_RETURN_ONE, &asyncContext->callbackRef_);
-        } else {
-            if (ParseExtra(env, asyncContext->extra_, argv[ARR_INDEX_TWO]) == nullptr) {
-                return nullptr;
-            }
-            hasExtra = true;
-        }
-        if (ParseFollowMode(env, asyncContext->followMode_, argv[ARR_INDEX_ONE], hasExtra) == nullptr) {
-            return nullptr;
-        }
-    }
-
-    if (argc == ARGS_SIZE_FOUR) {
-        hasExtra = true;
-        if (ParseFollowMode(env, asyncContext->followMode_, argv[ARR_INDEX_ONE], hasExtra) == nullptr ||
-            ParseExtra(env, asyncContext->extra_, argv[ARR_INDEX_TWO]) == nullptr) {
-            return nullptr;
-        }
-        if (!MatchValueType(env, argv[ARR_INDEX_THREE], napi_function)) {
-            return ThrowNapiError(env, PARAM_ERROR, "Parameter error. The type of callback must be AsyncCallback.");
-        }
-        napi_create_reference(env, argv[ARR_INDEX_THREE], NAPI_RETURN_ONE, &asyncContext->callbackRef_);
     }
     return HandleAsyncWork(env, asyncContext.release(), workName, execute, NativeCallbackComplete);
 }

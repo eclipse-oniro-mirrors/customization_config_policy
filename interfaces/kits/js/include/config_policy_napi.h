@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -75,6 +75,8 @@ private:
     static napi_value NativeGetCfgFilesSync(napi_env env, std::shared_ptr<ConfigAsyncContext> context);
     static napi_value NativeGetCfgDirListSync(napi_env env, std::shared_ptr<ConfigAsyncContext> context);
     static void NativeCallbackComplete(napi_env env, napi_status status, void *data);
+    static napi_value ParseCfgFileParams(napi_env env, size_t argc, napi_value *argv,
+        ConfigAsyncContext &asyncContext);
     static napi_value ParseRelPath(napi_env env, std::string &param, napi_value args);
     static napi_value ParseFollowMode(napi_env env, int32_t &param, napi_value args, bool hasExtra);
     static napi_value ParseExtra(napi_env env, std::string &param, napi_value args);
